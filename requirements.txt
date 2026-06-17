@@ -1,0 +1,8 @@
+torch>=2.0
+torchvision
+scikit-learn
+matplotlib
+numpy
+pyyaml
+wandb
+tqdm

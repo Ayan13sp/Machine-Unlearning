@@ -1,0 +1,102 @@
+# ============================================================================
+#  Sequential Machine Unlearning — Default Configuration
+# ============================================================================
+# This file controls every tuneable parameter in the framework.
+# Override values via CLI flags or by creating a separate YAML and passing
+# --config path/to/your_config.yaml to the entry-point scripts.
+# ============================================================================
+
+# --- Data -------------------------------------------------------------------
+data:
+  # "moons" | "blobs" | "circles" | "custom"
+  # For toy experiments use sklearn generators.
+  # Set to "custom" when swapping in a Kaggle / real dataset.
+  dataset_type: "custom"
+
+  n_samples: 1000          # Total samples for toy datasets
+  noise: 0.20              # Noise level for sklearn generators
+  test_ratio: 0.20         # Fraction held out for testing
+  random_seed: 42
+
+  # --- Custom dataset hook ---------------------------------------------------
+  # When dataset_type == "custom", the framework loads data from this path.
+  # The file should expose (X_tensor, y_tensor) or a torch Dataset.
+  # See README.md for a full walkthrough on swapping datasets.
+  custom_dataset_module: "src.mnist_loader"   # e.g. "my_kaggle_loader.py"
+  custom_dataset_class: "MNISTDataset"    # e.g. "KaggleTabularDataset"
+
+  # Number of classes (auto-detected for toy datasets, set manually for custom)
+  num_classes: 10
+
+# --- Model ------------------------------------------------------------------
+model:
+  # List of layer sizes, first = input features, last = num_classes.
+  layer_sizes: [784, 512, 256, 128, 10]
+  activation: "relu"       # "relu" | "gelu" | "tanh"
+  dropout: 0.2             # Dropout probability (0 = no dropout)
+
+# --- Training ---------------------------------------------------------------
+training:
+  epochs: 5
+  lr: 0.001
+  batch_size: 64
+  optimizer: "adam"         # "adam" | "sgd"
+  weight_decay: 0.0
+
+# --- Unlearning -------------------------------------------------------------
+unlearning:
+  # Strategy: "gradient_ascent" | "fisher" | "fine_tune" | "custom" | "mc_dropout_rkl"
+  strategy: "mc_dropout_rkl"
+  retain_weight: 1.0    
+  forget_weight: 10.0    # Force the KL penalty to dominate the gradients
+
+  # How many sequential unlearning rounds to run.
+  sequential_rounds: 5
+
+  # Number of data points to forget per round.
+  forget_per_round: 500
+
+  # How to select data to forget:
+  # "random"  — uniformly at random
+  # "class"   — remove points from a target class
+  # "cluster" — k-means cluster in feature space
+  # "manual"  — user provides explicit index lists
+  forget_mode: "random"
+
+  # Class to target when forget_mode == "class"
+  target_class: 0
+
+  # Gradient ascent / fine-tune specific
+  unlearn_lr: 0.001
+  unlearn_steps: 5         # Optimiser steps per round
+  max_grad_norm: 1.0       # Gradient clipping norm (prevents NaN explosion)
+
+  # Random Teacher specific
+  teacher_temperature: 0.2  # τ for sharpening random teacher logits
+                             # Lower = sharper, more chaotic spikes
+                             # Higher = smoother, closer to uniform
+
+  # Fisher specific
+  fisher_damp: 0.001       # Damping for Fisher diagonal
+
+  # Fine-tune specific
+  fine_tune_epochs: 5
+
+# --- Visualization ----------------------------------------------------------
+visualization:
+  live_plot: true           # Set false on headless / HPC nodes
+  plot_interval: 1          # Plot every N unlearning rounds
+  save_frames: true         # Save each frame as PNG for GIF assembly
+  output_dir: "outputs/frames"
+  mesh_resolution: 200      # Grid density for decision boundary
+
+# --- Logging ----------------------------------------------------------------
+logging:
+  use_wandb: false          # Enable Weights & Biases remote logging
+  wandb_project: "sequential-unlearning"
+  wandb_entity: null        # Your W&B username or team
+  log_interval: 1           # Log every N steps
+  local_log_dir: "outputs/logs"
+
+# --- Device -----------------------------------------------------------------
+device: "auto"              # "auto" | "cpu" | "cuda" | "mps"
