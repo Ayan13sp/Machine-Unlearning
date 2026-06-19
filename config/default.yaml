@@ -76,6 +76,11 @@ unlearning:
                              # Lower = sharper, more chaotic spikes
                              # Higher = smoother, closer to uniform
 
+  # Layer-selective unlearning: only update the last N Linear layers.
+  # Set to null to update all layers (original behavior).
+  # E.g., 2 = unlearn only the last 2 Linear layers (keeps early features frozen).
+  unlearn_last_n_layers: null
+
   # Fisher specific
   fisher_damp: 0.001       # Damping for Fisher diagonal
 

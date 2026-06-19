@@ -136,7 +136,46 @@ def mc_dropout_reverse_kl(
     max_grad_norm = ul_cfg.get("max_grad_norm", 1.0)
     temperature   = ul_cfg.get("teacher_temperature", 0.2)  # τ for sharpening
 
-    optimizer = optim.Adam(model.parameters(), lr=lr)
+    # ------------------------------------------------------------------ #
+    #  Layer-Selective Freezing                                             #
+    # ------------------------------------------------------------------ #
+    #  When unlearn_last_n_layers is set, only the last N Linear layers    #
+    #  (counting from the output) receive gradient updates.  Early layers  #
+    #  that learn generic features are frozen, making forgetting more       #
+    #  surgical and reducing collateral damage to retained knowledge.       #
+    # ------------------------------------------------------------------ #
+    unlearn_last_n = ul_cfg.get("unlearn_last_n_layers", None)
+
+    frozen_params = []  # Track params we froze so we can restore them later
+    if unlearn_last_n is not None:
+        # Collect all Linear layers in the model's network
+        linear_layers = [
+            (name, module)
+            for name, module in model.named_modules()
+            if isinstance(module, nn.Linear)
+        ]
+        n_linear = len(linear_layers)
+        n_to_freeze = max(0, n_linear - unlearn_last_n)
+
+        # Freeze the first (n_linear - unlearn_last_n) Linear layers
+        frozen_layer_names = {name for name, _ in linear_layers[:n_to_freeze]}
+        for pname, param in model.named_parameters():
+            # Check if this param belongs to a frozen layer
+            # pname looks like "network.0.weight" — extract module path
+            module_name = ".".join(pname.split(".")[:-1])  # e.g. "network.0"
+            if module_name in frozen_layer_names:
+                if param.requires_grad:
+                    param.requires_grad = False
+                    frozen_params.append(param)
+
+        print(f"  [Layer-Selective] {n_linear} Linear layers total, "
+              f"unlearning last {unlearn_last_n}, "
+              f"freezing {n_to_freeze} early layers "
+              f"({len(frozen_params)} params frozen)")
+
+    # Build optimizer with only unfrozen parameters
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    optimizer = optim.Adam(trainable_params, lr=lr)
     retain_iter = iter(retain_loader)
 
     # ------------------------------------------------------------------ #
@@ -288,3 +327,12 @@ def mc_dropout_reverse_kl(
             # Clip gradients to prevent explosion
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
             optimizer.step()
+
+    # ------------------------------------------------------------------ #
+    #  Restore requires_grad on frozen layers                              #
+    # ------------------------------------------------------------------ #
+    #  The layer-selective freezing is scoped to this function only.        #
+    #  We restore all params so evaluation / future steps work normally.   #
+    # ------------------------------------------------------------------ #
+    for param in frozen_params:
+        param.requires_grad = True

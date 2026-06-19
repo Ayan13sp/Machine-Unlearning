@@ -169,6 +169,11 @@ def parse_args():
         help="Override teacher_temperature (τ) from config.",
     )
     parser.add_argument(
+        "--unlearn_last_n_layers", type=int, default=None,
+        help="Layer-selective unlearning: only update the last N Linear layers."
+             " Default: None (all layers).",
+    )
+    parser.add_argument(
         "--run_name", type=str, default=None,
         help="Unique run name; outputs are saved under outputs/<run_name>/.",
     )
@@ -193,6 +198,8 @@ def main():
         config["unlearning"]["forget_weight"] = args.lambda_forget
     if args.teacher_temperature is not None:
         config["unlearning"]["teacher_temperature"] = args.teacher_temperature
+    if args.unlearn_last_n_layers is not None:
+        config["unlearning"]["unlearn_last_n_layers"] = args.unlearn_last_n_layers
 
     run_name = args.run_name  # may be None → use default output paths
 
@@ -243,6 +250,8 @@ def main():
     print(f"  Random Teacher Sequential Deletion — {n_rounds} rounds")
     print(f"  Strategy: {ul_cfg['strategy']}")
     print(f"  λ_forget: {ul_cfg['forget_weight']}  |  τ_teacher: {ul_cfg.get('teacher_temperature', 0.2)}")
+    layer_sel = ul_cfg.get('unlearn_last_n_layers', None)
+    print(f"  Layer-selective: {'last ' + str(layer_sel) + ' layers' if layer_sel else 'all layers'}")
     print(f"  Forget mode: {forget_mode}, {n_forget} pts/round")
     if run_name:
         print(f"  Run name: {run_name}")
